@@ -7,8 +7,15 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 TMP=$(mktemp -d)
 ORIG_PATH=$PATH
 created_bin=0
+host_backup=""
+host_had_file=0
 cleanup() {
   rm -rf "$TMP"
+  rm -f "$ROOT/deploy/host"
+  if [ "$host_had_file" = 1 ]; then
+    cp "$host_backup" "$ROOT/deploy/host"
+    rm -f "$host_backup"
+  fi
   if [ "$created_bin" = 1 ]; then
     rm -f "$ROOT/bin/xstats"
     rmdir "$ROOT/bin" 2>/dev/null || true
@@ -70,6 +77,40 @@ reset_logs() {
   : > "$TMP/stderr"
 }
 
+# run_deploy_no_host is like run_deploy but omits XSTATS_HOST (for deploy/host tests).
+run_deploy_no_host() {
+  reset_logs
+  local gocache gomodcache
+  gocache=$(go env GOCACHE)
+  gomodcache=$(go env GOMODCACHE)
+  (
+    export PATH="$TMP/bin:$ORIG_PATH"
+    export STUB_LOG="$TMP/log"
+    export HOME="$TMP/home"
+    export GOCACHE="$gocache"
+    export GOMODCACHE="$gomodcache"
+    export XSTATS_DEPLOY_ENV="$TMP/empty.env"
+    export XSTATS_DOMAIN="stats.example.com"
+    export XSTATS_SSH_USER="root"
+    export XSTATS_AUTH_USER="admin"
+    export BASIC_AUTH_PASSWORD="dummy-password"
+    export XSTATS_TOKEN_FILE="$TMP/token"
+    export SSH_KEY="$TMP/dummy.key"
+    export XSTATS_ACCOUNTS="alice,bob"
+    unset XSTATS_HOST
+    unset XSTATS_TZ
+    unset XSTATS_START_DATES
+    if [ "$#" -gt 0 ]; then
+      export "$@"
+    fi
+    if [ "$(command -v ssh)" != "$TMP/bin/ssh" ] || [ "$(command -v scp)" != "$TMP/bin/scp" ]; then
+      printf 'refusing to run deploy.sh without ssh/scp stubs\n' >&2
+      exit 1
+    fi
+    bash "$ROOT/deploy/deploy.sh" >"$TMP/stdout" 2>"$TMP/stderr"
+  )
+}
+
 # run_deploy runs deploy.sh with stub ssh/scp. Extra env assignments may
 # be passed as arguments (for example XSTATS_TZ=Europe/Berlin).
 run_deploy() {
@@ -84,7 +125,7 @@ run_deploy() {
     export GOCACHE="$gocache"
     export GOMODCACHE="$gomodcache"
     export XSTATS_DEPLOY_ENV="$TMP/empty.env"
-    export XSTATS_HOST="203.0.113.10"
+    export XSTATS_HOST="env.example.test"
     export XSTATS_DOMAIN="stats.example.com"
     export XSTATS_SSH_USER="root"
     export XSTATS_AUTH_USER="admin"
@@ -275,5 +316,43 @@ fi
 echo "exit: $rc"
 echo "stderr: $(cat "$TMP/stderr")"
 echo "ssh: $(ssh_count) scp: $(scp_count)"
+
+echo "=== missing XSTATS_HOST and deploy/host ==="
+if [ -f "$ROOT/deploy/host" ]; then
+  host_had_file=1
+  host_backup=$(mktemp)
+  cp "$ROOT/deploy/host" "$host_backup"
+  rm -f "$ROOT/deploy/host"
+fi
+set +e
+run_deploy_no_host
+rc=$?
+set -e
+if [ "$rc" = 0 ]; then
+  fail "missing host should fail the deploy"
+fi
+if [ "$(ssh_count)" != "0" ] || [ "$(scp_count)" != "0" ]; then
+  fail "missing host touched the server stub: ssh=$(ssh_count) scp=$(scp_count)"
+fi
+if ! grep -q 'XSTATS_HOST is not set' "$TMP/stderr"; then
+  fail "missing a clear host configuration message"
+fi
+echo "exit: $rc"
+echo "stderr: $(head -n 3 "$TMP/stderr")"
+
+echo "=== XSTATS_HOST from deploy/host ==="
+printf '%s\n' 'hostfile.example.test' > "$ROOT/deploy/host"
+set +e
+run_deploy_no_host
+rc=$?
+set -e
+if [ "$rc" -ne 0 ]; then
+  fail "deploy/host should supply XSTATS_HOST (exit $rc)"
+fi
+if ! grep -q 'hostfile.example.test' "$TMP/log/ssh.args.1"; then
+  fail "ssh target did not use deploy/host"
+fi
+echo "exit: $rc"
+echo "ssh target: hostfile.example.test"
 
 echo "ok"

@@ -346,10 +346,10 @@ sudo bash bootstrap.sh \
   --password-file /root/dash_pass
 ```
 
-Over SSH, from a checkout of this repo:
+Over SSH, from a checkout of this repo (set `XSTATS_HOST` or create `deploy/host` first; see **Configure the target** below):
 
 ```
-ssh root@203.0.113.10 'bash -s -- --hostname xstats.example.com --token-file /root/ingest_token --password-file /root/dash_pass' < deploy/bootstrap.sh
+ssh "root@${XSTATS_HOST}" 'bash -s -- --hostname xstats.example.com --token-file /root/ingest_token --password-file /root/dash_pass' < deploy/bootstrap.sh
 ```
 
 A copy of the script that is not sitting next to `set-auth.sh`, `Caddyfile.tmpl`, and `xstats.service` downloads those three files from the same release URL as the binary and checks each one against `SHA256SUMS`. A missing entry, a duplicate entry, a mismatch, or an empty file stops the install before anything is installed. `deploy/bootstrap.sh` in a checkout uses the copies beside it.
@@ -374,6 +374,23 @@ Running the script again is safe. The previous binary stays at `/usr/local/bin/x
 
 Target: a fresh Ubuntu 22.04 or 24.04 server (512 MB is plenty). Nothing is compiled on the server.
 
+### Configure the target
+
+`deploy/deploy.sh` needs the SSH host for your server. Use either approach (environment variable wins if both are set):
+
+```bash
+export XSTATS_HOST=your-server.example.com
+```
+
+or copy the example file and put the host on the first non-comment line (the file is gitignored):
+
+```bash
+cp deploy/host.example deploy/host
+# edit deploy/host
+```
+
+If neither is set, `deploy/deploy.sh` exits with a short reminder. Placeholder values only; do not commit real hosts or secrets.
+
 1. Point a DNS A record (for example `stats.example.com`) at the server's IPv4 address. Caddy needs this to get a certificate.
 2. Create an ingest token on your machine:
    ```
@@ -383,7 +400,7 @@ Target: a fresh Ubuntu 22.04 or 24.04 server (512 MB is plenty). Nothing is comp
    ```
    CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o bin/xstats ./cmd/xstats
    read -rs BASIC_AUTH_PASSWORD && export BASIC_AUTH_PASSWORD
-   XSTATS_HOST=203.0.113.10 XSTATS_DOMAIN=stats.example.com SSH_KEY=~/.ssh/id_ed25519 deploy/deploy.sh
+   XSTATS_DOMAIN=stats.example.com SSH_KEY=~/.ssh/id_ed25519 deploy/deploy.sh
    unset BASIC_AUTH_PASSWORD
    ```
 
@@ -391,7 +408,7 @@ Put these in `~/.config/xstats/deploy.env` (mode 0600, see `.env.deploy.example`
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `XSTATS_HOST` | required | Server IP or hostname for SSH |
+| `XSTATS_HOST` | required | Server IP or hostname for SSH. Or set via `deploy/host` (see above); env wins |
 | `XSTATS_DOMAIN` | required | Public hostname served by Caddy |
 | `BASIC_AUTH_PASSWORD` | required | Dashboard password |
 | `XSTATS_AUTH_USER` | `admin` | Dashboard username |
