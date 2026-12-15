@@ -57,7 +57,8 @@ func TestRetweetsSkippedRepliesFlagged(t *testing.T) {
 	if get(mux, "/api/post/222").Code != 404 {
 		t.Fatal("retweet was stored")
 	}
-	if !strings.Contains(get(mux, "/api/data").Body.String(), `"is_reply":true`) {
+	// Unscoped /api/data only lists the last 30 days; pin the view to the fixture date.
+	if !strings.Contains(get(mux, "/api/data?range=custom&from=2026-10-14&to=2026-10-14").Body.String(), `"is_reply":true`) {
 		t.Fatal("reply not flagged")
 	}
 }
