@@ -29,7 +29,6 @@ EOF
 # $HOME stays literal here and expands when push.sh sources the file.
 cat > "$TMP/home/.config/xstats/deploy.env" << 'EOF'
 # Hourly snapshot config. Example values only; curl is stubbed.
-XSTATS_HOST=203.0.113.10
 STATS_URL=https://stats.example.com
 XSTATS_TOKEN_FILE=$HOME/.config/xstats/hourly_token
 EOF

@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Run from the box. Copies the prebuilt binary, unit and Caddyfile to the droplet,
 # installs Caddy, and sets basic auth. Nothing is built on the droplet.
-# Config: put XSTATS_HOST, XSTATS_DOMAIN, etc. in ~/.config/xstats/deploy.env (or .env.deploy).
+# Config: XSTATS_HOST (or deploy/host), XSTATS_DOMAIN, etc. in ~/.config/xstats/deploy.env (or .env.deploy).
 # XSTATS_TZ, when set, is checked locally and written to /etc/xstats/env. Omit it to keep the binary default.
 # XSTATS_START_DATES, when set, is checked locally and written to /etc/xstats/env. Omit it for no start dates.
 # The service reads both at startup. deploy.sh restarts xstats after writing the env file.
-# Usage: XSTATS_HOST=203.0.113.10 XSTATS_DOMAIN=stats.example.com BASIC_AUTH_PASSWORD=... deploy/deploy.sh
+# Usage: XSTATS_DOMAIN=stats.example.com BASIC_AUTH_PASSWORD=... deploy/deploy.sh
+# Set XSTATS_HOST in the environment or in deploy/host (see deploy/host.example).
 set -euo pipefail
+
+# shellcheck source=host.sh disable=SC1091
+source "$(dirname "$0")/host.sh"
 
 # trim_space strips leading and trailing whitespace, matching the binary's
 # TrimSpace on XSTATS_TZ. An empty result means "unset".
@@ -100,7 +104,7 @@ cd "$(dirname "$0")/.."
 DEPLOY_ENV="${XSTATS_DEPLOY_ENV:-$HOME/.config/xstats/deploy.env}"
 [ -f .env.deploy ] && [ ! -f "$DEPLOY_ENV" ] && DEPLOY_ENV=.env.deploy
 if [ -f "$DEPLOY_ENV" ]; then set -a; . "$DEPLOY_ENV"; set +a; fi
-XSTATS_HOST="${XSTATS_HOST:?set XSTATS_HOST (server IP or hostname)}"
+resolve_xstats_host
 XSTATS_DOMAIN="${XSTATS_DOMAIN:?set XSTATS_DOMAIN (e.g. stats.example.com)}"
 XSTATS_SSH_USER="${XSTATS_SSH_USER:-root}"
 XSTATS_AUTH_USER="${XSTATS_AUTH_USER:-admin}"

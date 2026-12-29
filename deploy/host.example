@@ -1,0 +1,2 @@
+# SSH target for deploy/deploy.sh (hostname or IPv4). Copy to deploy/host and edit.
+your-server.example.com
