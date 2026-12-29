@@ -52,6 +52,7 @@ func TestPostHistoryKeepsDailyRows(t *testing.T) {
 }
 
 func TestRetweetsSkippedRepliesFlagged(t *testing.T) {
+	pinNow(t, time.Date(2026, 10, 20, 12, 0, 0, 0, time.UTC))
 	mux, ing := testDB(t)
 	ing("a.json", bundle("2026-10-14", 1))
 	if get(mux, "/api/post/222").Code != 404 {
