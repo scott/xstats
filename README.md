@@ -416,6 +416,20 @@ scp bin/xstats root@$XSTATS_HOST:/tmp/xstats.new
 ssh root@$XSTATS_HOST 'install -m 0755 /tmp/xstats.new /usr/local/bin/xstats && systemctl restart xstats'
 ```
 
+### Optional Ledge logging
+
+`xstats serve` can optionally ship structured logs, HTTP request traces, and 5xx errors to a Ledge server. Leave these variables unset to keep Ledge logging disabled (no-op).
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `LEDGE_INGEST_URL` | unset | Ledge base URL or batch endpoint, e.g. `https://logs.example.com/api/v1/batches` |
+| `LEDGE_INGEST_TOKEN_FILE` | unset | Path to a mode-0600/0640 file containing the write-only Ledge source token, e.g. `/etc/xstats/ledge.token` (preferred) |
+| `LEDGE_INGEST_TOKEN` | unset | Inline write-only Ledge source token fallback if `LEDGE_INGEST_TOKEN_FILE` is unset |
+| `LEDGE_ENV` | `prod` | Optional environment label attached to shipped events |
+| `LEDGE_LEVEL` | `info` | Optional minimum log level (`debug`, `info`, `warn`, `error`) |
+
+If Ledge configuration is invalid or partial, `xstats serve` logs a warning and continues serving normally. `XSTATS_INGEST_TOKEN` is scrubbed from shipped logs before transmission.
+
 ## Mockup
 
 `mockup/` holds the original static design with example data.
