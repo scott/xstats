@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"crypto/subtle"
 	"database/sql"
 	"embed"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -12,9 +14,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
+	ledgesdk "github.com/scott/ledge/sdk"
 	_ "modernc.org/sqlite"
 )
 
@@ -535,9 +540,59 @@ func main() {
 		}
 	case "serve":
 		ver, rev := versionStamp()
-		mux := newMux(db, strings.TrimSpace(os.Getenv("XSTATS_INGEST_TOKEN")))
+		ingestTok := strings.TrimSpace(os.Getenv("XSTATS_INGEST_TOKEN"))
+		ledgeClient, err := ledgesdk.InitFromEnv("xstats", ingestTok)
+		if err != nil {
+			log.Printf("ledge logging disabled: %v", err)
+		}
+		restoreLogs := ledgeClient.InstallDefault()
+		defer restoreLogs()
+		defer func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			_ = ledgeClient.Shutdown(ctx)
+		}()
+
+		mux := newMux(db, ingestTok)
+		srv := &http.Server{
+			Addr:              *addr,
+			Handler:           ledgeClient.WrapHTTP(mux),
+			ReadHeaderTimeout: 10 * time.Second,
+		}
+
+		sigCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		defer stop()
+
+		errCh := make(chan error, 1)
 		log.Printf("xstats version %s commit %s listening on %s", ver, rev, *addr)
-		log.Fatal(http.ListenAndServe(*addr, mux))
+		go func() {
+			if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errCh <- err
+			}
+			close(errCh)
+		}()
+
+		select {
+		case err := <-errCh:
+			if err != nil {
+				log.Printf("http server error: %v", err)
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				_ = ledgeClient.Shutdown(ctx)
+				cancel()
+				restoreLogs()
+				os.Exit(1)
+			}
+		case <-sigCtx.Done():
+			log.Printf("xstats shutting down")
+			shutCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := srv.Shutdown(shutCtx); err != nil {
+				log.Printf("http server shutdown error: %v", err)
+			}
+			if err := <-errCh; err != nil {
+				log.Printf("http server error: %v", err)
+			}
+		}
 	default:
 		log.Fatalf("unknown command %q", os.Args[1])
 	}
