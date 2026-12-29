@@ -49,7 +49,7 @@ xstats does not call the X API itself. Collect data with whatever client you lik
 
 ## Build
 
-Requires Go 1.23+.
+Requires Go 1.27.5+.
 
 ```
 go test ./...
